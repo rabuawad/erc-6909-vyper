@@ -3,39 +3,25 @@ import boa
 from script.deploy import deploy
 
 
+# boa's pytest plugin anchors every test, so fixtures need no manual cleanup.
 @pytest.fixture
 def accounts():
-    initial_balance = int(10**18)
-    accs = []
-    for _ in range(10):
-        addr = boa.env.generate_address()
-        boa.env.set_balance(addr, initial_balance)
-        accs.append(addr)
-    return accs
+    return [boa.env.generate_address() for _ in range(10)]
 
 
 @pytest.fixture
 def alice():
-    initial_balance = int(10**18)
-    addr = boa.env.generate_address()
-    boa.env.set_balance(addr, initial_balance)
-    return addr
+    return boa.env.generate_address("alice")
 
 
 @pytest.fixture
 def owner():
-    initial_balance = int(10**18)
-    addr = boa.env.generate_address()
-    boa.env.set_balance(addr, initial_balance)
-    return addr
+    return boa.env.generate_address("owner")
 
 
 @pytest.fixture
 def non_minter():
-    initial_balance = int(10**18)
-    addr = boa.env.generate_address()
-    boa.env.set_balance(addr, initial_balance)
-    return addr
+    return boa.env.generate_address("non_minter")
 
 
 @pytest.fixture
