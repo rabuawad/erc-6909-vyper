@@ -9,13 +9,13 @@
 
 # ERC6909 Vyper
 
-Gas-efficient, extended Vyper module for the [EIP-6909](https://eips.ethereum.org/EIPS/eip-6909): a minimal multi-token standard with optional **metadata**, **content URI**, and **total supply** extensions. The main contract composes multiple `.vyi` interfaces and [snekmate](https://github.com/pcaversaccio/snekmate) `ownable`, adds minter controls, mint/burn hooks, and helpers documented in the NatSpec of [`src/erc6909.vy`](src/erc6909.vy).
+Gas-efficient, extended Vyper module for the [EIP-6909](https://eips.ethereum.org/EIPS/eip-6909): a minimal multi-token standard with optional **metadata**, **content URI**, and **total supply** extensions. The main contract composes multiple `.vyi` interfaces and [snekmate](https://github.com/pcaversaccio/snekmate) `ownable_2step`, adds minter controls, `create` / `mint` / `burn`, and helpers documented in the NatSpec of [`src/erc6909.vy`](src/erc6909.vy).
 
 ## Contracts
 
 | Path | Description |
 |------|-------------|
-| [`src/erc6909.vy`](src/erc6909.vy) | Main token implementation (ERC-165, ERC-6909, extensions, ownable, minter hooks) |
+| [`src/erc6909.vy`](src/erc6909.vy) | Main token implementation (ERC-165, ERC-6909, extensions, ownable, minter role) |
 | [`src/interfaces/IERC6909.vyi`](src/interfaces/IERC6909.vyi) | Core ERC-6909 interface |
 | [`src/interfaces/IERC6909ContentURI.vyi`](src/interfaces/IERC6909ContentURI.vyi) | Content URI extension |
 | [`src/interfaces/IERC6909Metadata.vyi`](src/interfaces/IERC6909Metadata.vyi) | Metadata extension |
@@ -25,11 +25,19 @@ Gas-efficient, extended Vyper module for the [EIP-6909](https://eips.ethereum.or
 
 **Standards:** [EIP-165](https://eips.ethereum.org/EIPS/eip-165) via built-in `IERC165`; EIP-6909 and the optional extensions above. Declared interface IDs are listed in `_SUPPORTED_INTERFACES` in [`src/erc6909.vy`](src/erc6909.vy).
 
+## Behaviour worth knowing
+
+- **Ids:** `create` hands out sequential ids. `mint` and `set_token_uri` revert for an id that was not created. `exists(id)` says whether an id was created, whatever its supply; `next_id()` returns the next one.
+- **Burning:** `burn_from` follows the same rule as `transferFrom`: the holder, an operator, or a spender with enough allowance.
+- **Token URIs:** a base URI that contains `{id}` is returned unchanged (clients replace `{id}`), and a per-token URI replaces it. Any other base is a prefix for the per-token URI, or for the decimal id if there is none. An empty base returns the per-token URI alone.
+- **Roles:** the owner is always a minter, and a minter can mint every id. Ownership moves in two steps: `transfer_ownership` only names the new owner, and both roles move when that account calls `accept_ownership`. Transferring to the zero address, or renouncing, cancels a pending transfer. After `renounce_ownership`, the remaining minters keep their role and nobody can revoke it; they can give it up with `renounce_minter`.
+- **Extending:** Vyper modules have no inheritance, so there are no hooks to override. Import the module, leave out the functions you want to change from `exports`, and write your own that call the internal ones (`_create`, `_transfer`, `_mint`, `_burn`, ...). `_create` and `_mint` do not check the minter role, and `_mint` does not check that the id was created. Your contract initialises the ownership modules too; see [`mocks/erc6909_mock.vy`](mocks/erc6909_mock.vy).
+
 ## Dependencies
 
 - [Vyper](https://docs.vyperlang.org/) `~=0.4.3` (see contract pragmas)
 - [Moccasin](https://github.com/Cyfrin/moccasin) (build, test, deploy)
-- [snekmate](https://github.com/pcaversaccio/snekmate) `>=0.1.2` (`ownable` module)
+- [snekmate](https://github.com/pcaversaccio/snekmate) `>=0.1.2` (`ownable` and `ownable_2step` modules)
 - [Titanoboa](https://github.com/vyperlang/titanoboa) (`boa`, test backend via Moccasin)
 
 ## Install
@@ -42,10 +50,10 @@ mox install
 ## Build
 
 ```bash
-mox compile
+mox compile mocks/erc6909_mock.vy
 ```
 
-Artifacts are written under `out/`.
+The artifact is written to `out/`. A plain `mox compile` skips `src/erc6909.vy`, because a module that `uses` another one can only be compiled through a contract that initialises both.
 
 ## Test
 
@@ -53,7 +61,13 @@ Artifacts are written under `out/`.
 mox test
 ```
 
-[`tests/conftest.py`](tests/conftest.py) deploys [`src/mocks/erc6909_mock.vy`](src/mocks/erc6909_mock.vy) via [`script/deploy.py`](script/deploy.py). The mock wraps the [`src/erc6909.vy`](src/erc6909.vy) module for a concrete constructor and tests; production deployment of the bare module differs (constructor/initialisation per your integration).
+[`tests/conftest.py`](tests/conftest.py) deploys [`mocks/erc6909_mock.vy`](mocks/erc6909_mock.vy) via [`script/deploy.py`](script/deploy.py). The mock wraps the [`src/erc6909.vy`](src/erc6909.vy) module for a concrete constructor and tests; production deployment of the bare module differs (constructor/initialisation per your integration).
+
+| File | Covers |
+|------|--------|
+| [`tests/test_erc6909.py`](tests/test_erc6909.py) | Unit and property tests per function |
+| [`tests/test_events.py`](tests/test_events.py) | Event ABI and the values each call logs |
+| [`tests/test_invariants.py`](tests/test_invariants.py) | Random call sequences checked against a Python model (Hypothesis, via [`boa.test.strategy`](https://titanoboa.readthedocs.io/en/latest/guides/testing/fuzzing_strategies/)) |
 
 ## Deploy
 
