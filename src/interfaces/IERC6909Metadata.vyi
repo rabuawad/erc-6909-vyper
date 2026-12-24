@@ -2,7 +2,7 @@
 """
 @title EIP-6909 Optional Metadata Interface Definition
 @custom:contract-name IERC6909Metadata
-@license MIT
+@license GNU Affero General Public License v3.0 only
 @author rafael-abuawad
 @notice The metadata extension is optional for an ERC-6909
         smart contract. It exposes a human-readable name,
