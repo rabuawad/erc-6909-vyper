@@ -230,11 +230,21 @@ def totalSupply(id: uint256) -> uint256:
 @view
 def exists(id: uint256) -> bool:
     """
-    @dev Convenience: `True` iff `totalSupply(id) != 0` (this implementation).
+    @dev Whether `id` was created. Says nothing about its supply, see `totalSupply`.
     @param id Token id.
-    @return bool Whether supply has ever been positive.
+    @return bool Whether `id` was created.
     """
-    return self._total_supply[id] != empty(uint256)
+    return self._exists(id)
+
+
+@external
+@view
+def next_id() -> uint256:
+    """
+    @dev Id that the next `create` returns. Exactly the ids below it have been created.
+    @return uint256 Next token id, equal to the number of ids created so far.
+    """
+    return self._counter
 
 
 @external
@@ -315,12 +325,13 @@ def setOperator(operator: address, approved: bool) -> bool:
 def set_token_uri(id: uint256, token_uri: String[432]):
     """
     @dev Sets the per-token URI and emits `URI` with the resulting `tokenURI`.
-    @notice Minters only; independent of mint timing. An empty string restores the default.
+    @notice Minters only; reverts if `id` was not created. An empty string restores the default.
     @param id Token id.
     @param token_uri Suffix for `_BASE_URI`, or a full URI if `_BASE_URI` is empty or an `{id}`
            template (max 432 chars).
     """
     assert self._is_minter[msg.sender], "erc6909: access is denied"
+    assert self._exists(id), "erc6909: id does not exist"
     self._set_token_uri(id, token_uri)
 
 
@@ -356,15 +367,7 @@ def create(name: String[32], symbol: String[32], decimals: uint8) -> uint256:
     @return uint256 New token id.
     """
     assert self._is_minter[msg.sender], "erc6909: access is denied"
-    token_id: uint256 = self._counter
-    self._counter = token_id + 1
-    self._token_metadata[token_id] = TokenMetadata(
-        name=name, symbol=symbol, decimals=decimals
-    )
-    log ERC6909MetadataSet(
-        id=token_id, name=name, symbol=symbol, decimals=decimals
-    )
-    return token_id
+    return self._create(name, symbol, decimals)
 
 
 @external
@@ -379,7 +382,7 @@ def mint(owner: address, id: uint256, amount: uint256) -> uint256:
     @return uint256 `id` for convenience.
     """
     assert self._is_minter[msg.sender], "erc6909: access is denied"
-    assert id < self._counter, "erc6909: id does not exist"
+    assert self._exists(id), "erc6909: id does not exist"
     self._mint(owner, id, amount)
     return id
 
@@ -446,6 +449,34 @@ def renounce_minter():
     assert msg.sender != ownable.owner, "erc6909: minter is owner address"
     self._is_minter[msg.sender] = False
     log RoleMinterChanged(minter=msg.sender, status=False)
+
+
+@internal
+@view
+def _exists(id: uint256) -> bool:
+    """
+    @dev Whether `id` was created: ids are sequential, so all of them are below `_counter`.
+    """
+    return id < self._counter
+
+
+@internal
+def _create(
+    name: String[32], symbol: String[32], decimals: uint8
+) -> uint256:
+    """
+    @dev Allocates the next id, stores metadata, emits `ERC6909MetadataSet`; callers must
+         enforce auth (e.g. `create`).
+    """
+    token_id: uint256 = self._counter
+    self._counter = token_id + 1
+    self._token_metadata[token_id] = TokenMetadata(
+        name=name, symbol=symbol, decimals=decimals
+    )
+    log ERC6909MetadataSet(
+        id=token_id, name=name, symbol=symbol, decimals=decimals
+    )
+    return token_id
 
 
 @internal

@@ -105,15 +105,17 @@ def test_create_sequential_ids_increment(erc6909_contract, owner):
         assert erc6909_contract.create("T2", "2", 0) == 2
 
 
-def test_create_without_mint_exists_false_supply_zero(erc6909_contract, owner):
+def test_exists_from_creation_on_regardless_of_supply(erc6909_contract, owner):
+    assert erc6909_contract.exists(0) is False
     with boa.env.prank(owner):
         token_id = erc6909_contract.create("Empty", "E", 18)
-    assert erc6909_contract.exists(token_id) is False
-    assert erc6909_contract.totalSupply(token_id) == 0
-    with boa.env.prank(owner):
+        assert erc6909_contract.exists(token_id) is True
+        assert erc6909_contract.exists(token_id + 1) is False
+        assert erc6909_contract.totalSupply(token_id) == 0
         erc6909_contract.mint(owner, token_id, 1)
+        erc6909_contract.burn(token_id, 1)
+    assert erc6909_contract.totalSupply(token_id) == 0
     assert erc6909_contract.exists(token_id) is True
-    assert erc6909_contract.totalSupply(token_id) == 1
 
 
 def test_two_tokens_independent_balances(create_token, erc6909_contract, owner, alice):
@@ -342,7 +344,7 @@ def test_create_initializes_metadata_without_mint(erc6909_contract, owner):
     assert erc6909_contract.name(token_id) == "Meta"
     assert erc6909_contract.symbol(token_id) == "M"
     assert erc6909_contract.decimals(token_id) == 9
-    assert erc6909_contract.exists(token_id) is False
+    assert erc6909_contract.exists(token_id) is True
     assert erc6909_contract.totalSupply(token_id) == 0
 
 
