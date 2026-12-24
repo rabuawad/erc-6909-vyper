@@ -452,7 +452,9 @@ def _mint(owner: address, id: uint256, amount: uint256):
 
     self._before_token_transfer(empty(address), owner, id, amount)
 
-    self._total_supply[id] = unsafe_add(self._total_supply[id], amount)
+    # Checked on purpose: no balance exceeds the total supply, so this one check also keeps the
+    # unchecked balance additions here and in `_transfer` from overflowing.
+    self._total_supply[id] += amount
     self._balances[owner][id] = unsafe_add(self._balances[owner][id], amount)
     log IERC6909.Transfer(
         _caller=empty(address),
