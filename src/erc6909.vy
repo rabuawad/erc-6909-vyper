@@ -65,8 +65,8 @@ _is_minter: HashMap[address, bool]
 
 
 struct TokenMetadata:
-    name: String[25]
-    symbol: String[5]
+    name: String[32]
+    symbol: String[32]
     decimals: uint8
 
 
@@ -80,8 +80,8 @@ event RoleMinterChanged:
 # Emitted when a new token id is created with metadata.
 event ERC6909MetadataSet:
     id: indexed(uint256)
-    name: String[25]
-    symbol: String[5]
+    name: String[32]
+    symbol: String[32]
     decimals: uint8
 
 
@@ -123,22 +123,22 @@ def supportsInterface(interface_id: bytes4) -> bool:
 
 @external
 @view
-def name(id: uint256) -> String[25]:
+def name(id: uint256) -> String[32]:
     """
     @dev Metadata extension: name for `id`.
     @param id Token id.
-    @return String Name (max 25 chars).
+    @return String Name (max 32 chars).
     """
     return self._token_metadata[id].name
 
 
 @external
 @view
-def symbol(id: uint256) -> String[5]:
+def symbol(id: uint256) -> String[32]:
     """
     @dev Metadata extension: symbol for `id`.
     @param id Token id.
-    @return String Symbol (max 5 chars).
+    @return String Symbol (max 32 chars).
     """
     return self._token_metadata[id].symbol
 
@@ -349,7 +349,7 @@ def burn_from(owner: address, id: uint256, amount: uint256):
 
 
 @external
-def create(name: String[25], symbol: String[5], decimals: uint8) -> uint256:
+def create(name: String[32], symbol: String[32], decimals: uint8) -> uint256:
     """
     @dev Allocates the next id, stores metadata, emits `ERC6909MetadataSet`.
     @notice Minters only.

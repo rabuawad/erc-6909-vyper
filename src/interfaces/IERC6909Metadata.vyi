@@ -58,22 +58,22 @@ def supportsInterface(interfaceId: bytes4) -> bool:
 
 @external
 @view
-def name(_id: uint256) -> String[25]:
+def name(_id: uint256) -> String[32]:
     """
     @dev The name for a token `_id`.
     @param _id The 32-byte token id.
-    @return String The maximum 25-character name for token `_id`.
+    @return String The maximum 32-character name for token `_id`.
     """
     ...
 
 
 @external
 @view
-def symbol(_id: uint256) -> String[5]:
+def symbol(_id: uint256) -> String[32]:
     """
     @dev The ticker symbol for a token `_id`.
     @param _id The 32-byte token id.
-    @return String The maximum 5-character symbol for token `_id`.
+    @return String The maximum 32-character symbol for token `_id`.
     """
     ...
 
