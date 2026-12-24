@@ -83,6 +83,12 @@ event ERC6909MetadataSet:
     decimals: uint8
 
 
+# Emitted when the URI of a token id changes; same signature as in ERC-1155.
+event URI:
+    value: String[512]
+    id: indexed(uint256)
+
+
 @deploy
 @payable
 def __init__(base_uri_: String[80], contract_uri_: String[512]):
@@ -549,9 +555,10 @@ def _spend_allowance(
 @internal
 def _set_token_uri(id: uint256, token_uri: String[432]):
     """
-    @dev Stores per-id URI segment; callers must enforce auth (e.g. `set_token_uri`).
+    @dev Stores per-id URI segment, emits `URI`; callers must enforce auth (e.g. `set_token_uri`).
     """
     self._token_uris[id] = token_uri
+    log URI(value=self._token_uri(id), id=id)
 
 
 @internal
