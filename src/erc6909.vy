@@ -427,12 +427,25 @@ def transfer_ownership(new_owner: address):
 def renounce_ownership():
     """
     @dev Sets owner to zero and strips caller's minter flag (snekmate `renounce_ownership` path).
-    @notice Other minters remain able to mint; revoke them via `set_minter` first if undesired.
+    @notice Other minters remain able to mint, and nobody can revoke them afterwards; they can
+            only leave through `renounce_minter`. Revoke them via `set_minter` first if undesired.
     """
     ownable._check_owner()
     self._is_minter[msg.sender] = False
     log RoleMinterChanged(minter=msg.sender, status=False)
     ownable._transfer_ownership(empty(address))
+
+
+@external
+def renounce_minter():
+    """
+    @dev Removes the caller's own minter role; also works after ownership was renounced.
+    @notice Not available to the owner, who is always a minter.
+    """
+    assert self._is_minter[msg.sender], "erc6909: access is denied"
+    assert msg.sender != ownable.owner, "erc6909: minter is owner address"
+    self._is_minter[msg.sender] = False
+    log RoleMinterChanged(minter=msg.sender, status=False)
 
 
 @internal
