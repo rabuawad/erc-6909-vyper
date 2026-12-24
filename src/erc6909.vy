@@ -459,7 +459,7 @@ def _mint(owner: address, id: uint256, amount: uint256):
     self._total_supply[id] += amount
     self._balances[owner][id] = unsafe_add(self._balances[owner][id], amount)
     log IERC6909.Transfer(
-        _caller=empty(address),
+        _caller=msg.sender,
         _from=empty(address),
         _to=owner,
         _id=id,
@@ -484,7 +484,11 @@ def _burn(owner: address, id: uint256, amount: uint256):
     self._balances[owner][id] = unsafe_sub(account_balance, amount)
     self._total_supply[id] = unsafe_sub(self._total_supply[id], amount)
     log IERC6909.Transfer(
-        _caller=owner, _from=owner, _to=empty(address), _id=id, _value=amount
+        _caller=msg.sender,
+        _from=owner,
+        _to=empty(address),
+        _id=id,
+        _value=amount,
     )
 
     self._after_token_transfer(owner, empty(address), id, amount)
