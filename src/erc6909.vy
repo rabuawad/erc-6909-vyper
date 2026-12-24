@@ -7,7 +7,8 @@
 @author rafael-abuawad
 @notice ERC-6909 multi-token contract with optional metadata, content-URI, and total-supply
         extensions (https://eips.ethereum.org/EIPS/eip-6909). Adds snekmate `ownable`, a minter
-        role, `create` / `mint` / `burn`, URI helpers, and no-op transfer hooks for extensions.
+        role, `create` / `mint` / `burn`, and URI helpers. Vyper modules have no inheritance: to
+        add logic around transfers, export your own functions that call the internal ones here.
 """
 
 
@@ -435,34 +436,12 @@ def renounce_ownership():
 
 
 @internal
-def _before_token_transfer(
-    owner: address, to: address, id: uint256, amount: uint256
-):
-    """
-    @dev Pre-transfer hook; no-op (override in a derived contract if needed).
-    """
-    pass
-
-
-@internal
-def _after_token_transfer(
-    owner: address, to: address, id: uint256, amount: uint256
-):
-    """
-    @dev Post-transfer hook; no-op (override in a derived contract if needed).
-    """
-    pass
-
-
-@internal
 def _mint(owner: address, id: uint256, amount: uint256):
     """
     @dev Increases `_total_supply` and `_balances`; emits mint-shaped `Transfer` (`_from` zero).
     @notice zero address checks on `owner` reverts. Does not check that `id` was created.
     """
     assert owner != empty(address), "erc6909: mint to the zero address"
-
-    self._before_token_transfer(empty(address), owner, id, amount)
 
     # Checked on purpose: no balance exceeds the total supply, so this one check also keeps the
     # unchecked balance additions here and in `_transfer` from overflowing.
@@ -476,8 +455,6 @@ def _mint(owner: address, id: uint256, amount: uint256):
         _value=amount,
     )
 
-    self._after_token_transfer(empty(address), owner, id, amount)
-
 
 @internal
 def _burn(owner: address, id: uint256, amount: uint256):
@@ -486,8 +463,6 @@ def _burn(owner: address, id: uint256, amount: uint256):
     @notice zero address checks on `owner` reverts; `amount` must not exceed balance.
     """
     assert owner != empty(address), "erc6909: burn from the zero address"
-
-    self._before_token_transfer(owner, empty(address), id, amount)
 
     account_balance: uint256 = self._balances[owner][id]
     assert account_balance >= amount, "erc6909: burn amount exceeds balance"
@@ -500,8 +475,6 @@ def _burn(owner: address, id: uint256, amount: uint256):
         _id=id,
         _value=amount,
     )
-
-    self._after_token_transfer(owner, empty(address), id, amount)
 
 
 @internal
@@ -522,13 +495,11 @@ def _transfer(
     owner: address, to: address, id: uint256, amount: uint256, caller: address
 ):
     """
-    @dev Core transfer: hooks, balance checks, `Transfer` with `_caller` as given (typically `msg.sender`).
+    @dev Core transfer: balance checks, `Transfer` with `_caller` as given (typically `msg.sender`).
     @notice Zero address checks on `owner` or `to` reverts.
     """
     assert owner != empty(address), "erc6909: transfer from the zero address"
     assert to != empty(address), "erc6909: transfer to the zero address"
-
-    self._before_token_transfer(owner, to, id, amount)
 
     owner_balance: uint256 = self._balances[owner][id]
     assert owner_balance >= amount, "erc6909: transfer amount exceeds balance"
@@ -537,8 +508,6 @@ def _transfer(
     log IERC6909.Transfer(
         _caller=caller, _from=owner, _to=to, _id=id, _value=amount
     )
-
-    self._after_token_transfer(owner, to, id, amount)
 
 
 @internal
