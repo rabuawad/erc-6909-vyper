@@ -360,13 +360,15 @@ def create(name: String[25], symbol: String[5], decimals: uint8) -> uint256:
 def mint(owner: address, id: uint256, amount: uint256) -> uint256:
     """
     @dev Minter-only mint to `owner` for existing `id`.
-    @notice zero address checks on `owner` reverts (`_mint`).
+    @notice Reverts if `id` was not created, if `owner` is the zero address, or if the total
+            supply of `id` would overflow.
     @param owner Recipient.
     @param id Token id.
     @param amount Amount created.
     @return uint256 `id` for convenience.
     """
     assert self._is_minter[msg.sender], "erc6909: access is denied"
+    assert id < self._counter, "erc6909: id does not exist"
     self._mint(owner, id, amount)
     return id
 
@@ -446,7 +448,7 @@ def _after_token_transfer(
 def _mint(owner: address, id: uint256, amount: uint256):
     """
     @dev Increases `_total_supply` and `_balances`; emits mint-shaped `Transfer` (`_from` zero).
-    @notice zero address checks on `owner` reverts. `_caller` in the event is zero (internal path).
+    @notice zero address checks on `owner` reverts. Does not check that `id` was created.
     """
     assert owner != empty(address), "erc6909: mint to the zero address"
 
