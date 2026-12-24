@@ -348,25 +348,72 @@ def test_create_initializes_metadata_without_mint(erc6909_contract, owner):
     assert erc6909_contract.totalSupply(token_id) == 0
 
 
-def test_transfer_ownership_updates_owner_and_minter_roles(
+def test_transfer_ownership_changes_nothing_until_accepted(
     erc6909_contract, owner, alice
 ):
-    assert erc6909_contract.owner() == owner
-    assert erc6909_contract.is_minter(owner) is True
-    assert erc6909_contract.is_minter(alice) is False
-
     with boa.env.prank(owner):
         erc6909_contract.transfer_ownership(alice)
 
+    assert erc6909_contract.pending_owner() == alice
+    assert erc6909_contract.owner() == owner
+    assert erc6909_contract.is_minter(owner) is True
+    assert erc6909_contract.is_minter(alice) is False
+    with boa.env.prank(alice):
+        with boa.reverts("ownable: caller is not the owner"):
+            erc6909_contract.set_minter(alice, True)
+
+
+def test_accept_ownership_moves_owner_and_minter_roles(erc6909_contract, owner, alice):
+    with boa.env.prank(owner):
+        erc6909_contract.transfer_ownership(alice)
+    with boa.env.prank(alice):
+        erc6909_contract.accept_ownership()
+
     assert erc6909_contract.owner() == alice
+    assert erc6909_contract.pending_owner() == boa.eval("empty(address)")
     assert erc6909_contract.is_minter(owner) is False
     assert erc6909_contract.is_minter(alice) is True
 
 
-def test_transfer_ownership_new_owner_zero_reverts(erc6909_contract, owner):
+def test_accept_ownership_only_by_the_latest_pending_owner(
+    erc6909_contract, owner, alice, accounts
+):
+    not_pending = "ownable_2step: caller is not the new owner"
+    with boa.env.prank(alice):
+        with boa.reverts(not_pending):
+            erc6909_contract.accept_ownership()
     with boa.env.prank(owner):
-        with boa.reverts("erc6909: new owner is the zero address"):
-            erc6909_contract.transfer_ownership(boa.eval("empty(address)"))
+        erc6909_contract.transfer_ownership(alice)
+        erc6909_contract.transfer_ownership(accounts[0])
+        with boa.reverts(not_pending):
+            erc6909_contract.accept_ownership()
+    with boa.env.prank(alice):
+        with boa.reverts(not_pending):
+            erc6909_contract.accept_ownership()
+    with boa.env.prank(accounts[0]):
+        erc6909_contract.accept_ownership()
+        with boa.reverts(not_pending):
+            erc6909_contract.accept_ownership()
+    assert erc6909_contract.owner() == accounts[0]
+
+
+@pytest.mark.parametrize("cancel", ["transfer_to_zero", "renounce"])
+def test_cancelled_transfer_can_no_longer_be_accepted(
+    erc6909_contract, owner, alice, cancel
+):
+    zero = boa.eval("empty(address)")
+    with boa.env.prank(owner):
+        erc6909_contract.transfer_ownership(alice)
+        if cancel == "transfer_to_zero":
+            erc6909_contract.transfer_ownership(zero)
+        else:
+            erc6909_contract.renounce_ownership()
+    assert erc6909_contract.pending_owner() == zero
+    with boa.env.prank(alice):
+        with boa.reverts("ownable_2step: caller is not the new owner"):
+            erc6909_contract.accept_ownership()
+    assert erc6909_contract.owner() == (zero if cancel == "renounce" else owner)
+    assert erc6909_contract.is_minter(alice) is False
 
 
 def test_transfer_ownership_by_non_owner_reverts(erc6909_contract, owner, alice):

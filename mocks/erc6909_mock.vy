@@ -20,9 +20,14 @@ from snekmate.auth import ownable as ow
 initializes: ow
 
 
+# @dev We import and initialise the `ownable_2step` module.
+from snekmate.auth import ownable_2step as ow2
+initializes: ow2[ownable := ow]
+
+
 # @dev We import and initialise the `erc6909` module.
 from ..src import erc6909
-initializes: erc6909[ownable := ow]
+initializes: erc6909[ownable := ow, ownable_2step := ow2]
 
 
 # @dev We export (i.e. the runtime bytecode exposes these
@@ -64,4 +69,5 @@ def __init__(
     # The following line assigns the `owner`
     # to the `msg.sender`.
     ow.__init__()
+    ow2.__init__()
     erc6909.__init__(base_uri_, contract_uri_)

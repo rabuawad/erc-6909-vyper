@@ -6,9 +6,10 @@
 @license GNU Affero General Public License v3.0 only
 @author rafael-abuawad
 @notice ERC-6909 multi-token contract with optional metadata, content-URI, and total-supply
-        extensions (https://eips.ethereum.org/EIPS/eip-6909). Adds snekmate `ownable`, a minter
-        role, `create` / `mint` / `burn`, and URI helpers. Vyper modules have no inheritance: to
-        add logic around transfers, export your own functions that call the internal ones here.
+        extensions (https://eips.ethereum.org/EIPS/eip-6909). Adds snekmate `ownable_2step`,
+        a minter role, `create` / `mint` / `burn`, and URI helpers. Vyper modules have no
+        inheritance: to add logic around transfers, export your own functions that call the
+        internal ones here.
 """
 
 
@@ -37,7 +38,17 @@ from snekmate.auth import ownable
 uses: ownable
 
 
-exports: (ownable.owner,)
+from snekmate.auth import ownable_2step
+uses: ownable_2step
+
+
+# `accept_ownership` and `renounce_ownership` are defined below instead, because they also
+# move the owner's minter role.
+exports: (
+    ownable.owner,
+    ownable_2step.pending_owner,
+    ownable_2step.transfer_ownership,
+)
 
 
 _SUPPORTED_INTERFACES: constant(bytes4[5]) = [
@@ -402,41 +413,39 @@ def set_minter(minter: address, status: bool):
 
 
 @external
-def transfer_ownership(new_owner: address):
+def accept_ownership():
     """
-    @dev Transfers the ownership of the contract
-         to a new account `new_owner`.
+    @dev Completes the ownership transfer that `transfer_ownership` started.
     @notice Note that this function can only be
-            called by the current `owner`. Also,
-            the `new_owner` cannot be the zero address.
+            called by the current `pending_owner`.
 
             WARNING: The ownership transfer also removes
             the previous owner's minter role and assigns
-            the minter role to `new_owner` accordingly.
-    @param new_owner The 20-byte address of the new owner.
+            the minter role to the new owner accordingly.
+            Neither role changes before this call.
     """
-    ownable._check_owner()
-    assert new_owner != empty(address), "erc6909: new owner is the zero address"
+    assert msg.sender == ownable_2step.pending_owner, "ownable_2step: caller is not the new owner"
 
-    self._is_minter[msg.sender] = False
-    log RoleMinterChanged(minter=msg.sender, status=False)
+    previous_owner: address = ownable.owner
+    self._is_minter[previous_owner] = False
+    log RoleMinterChanged(minter=previous_owner, status=False)
 
-    ownable._transfer_ownership(new_owner)
-    self._is_minter[new_owner] = True
-    log RoleMinterChanged(minter=new_owner, status=True)
+    ownable_2step._transfer_ownership(msg.sender)
+    self._is_minter[msg.sender] = True
+    log RoleMinterChanged(minter=msg.sender, status=True)
 
 
 @external
 def renounce_ownership():
     """
-    @dev Sets owner to zero and strips caller's minter flag (snekmate `renounce_ownership` path).
+    @dev Sets owner to zero, cancels a pending ownership transfer, and strips caller's minter flag.
     @notice Other minters remain able to mint, and nobody can revoke them afterwards; they can
             only leave through `renounce_minter`. Revoke them via `set_minter` first if undesired.
     """
     ownable._check_owner()
     self._is_minter[msg.sender] = False
     log RoleMinterChanged(minter=msg.sender, status=False)
-    ownable._transfer_ownership(empty(address))
+    ownable_2step._transfer_ownership(empty(address))
 
 
 @external
