@@ -276,9 +276,7 @@ def transferFrom(
     @param amount Amount moved.
     @return bool `True` per EIP-6909.
     """
-    if msg.sender != owner:
-        if not self._operator_approvals[owner][msg.sender]:
-            self._spend_allowance(owner, msg.sender, id, amount)
+    self._authorize(owner, msg.sender, id, amount)
     self._transfer(owner, to, id, amount, msg.sender)
     return True
 
@@ -338,13 +336,14 @@ def burn(id: uint256, amount: uint256):
 @external
 def burn_from(owner: address, id: uint256, amount: uint256):
     """
-    @dev Burns `amount` of `id` from `owner` using caller's allowance (`_spend_allowance` then `_burn`).
-    @notice Does not grant operator bypass; allowance must cover the burn.
+    @dev Burns `amount` of `id` from `owner`; decreases total supply.
+    @notice Same rule as `transferFrom`: the caller must be `owner`, an operator, or have
+            sufficient allowance.
     @param owner Debited account.
     @param id Token id.
     @param amount Amount burned.
     """
-    self._spend_allowance(owner, msg.sender, id, amount)
+    self._authorize(owner, msg.sender, id, amount)
     self._burn(owner, id, amount)
 
 
@@ -540,6 +539,16 @@ def _transfer(
     )
 
     self._after_token_transfer(owner, to, id, amount)
+
+
+@internal
+def _authorize(owner: address, spender: address, id: uint256, amount: uint256):
+    """
+    @dev Lets `spender` take `amount` of `id` from `owner`. Reverts unless `spender` is `owner`,
+         an operator for `owner`, or has sufficient allowance; only the last one is spent.
+    """
+    if spender != owner and not self._operator_approvals[owner][spender]:
+        self._spend_allowance(owner, spender, id, amount)
 
 
 @internal
