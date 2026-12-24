@@ -49,6 +49,8 @@ _SUPPORTED_INTERFACES: constant(bytes4[5]) = [
 
 
 _BASE_URI: immutable(String[80])
+# Whether `_BASE_URI` contains `{id}`, and so is a complete URI for every id.
+_BASE_URI_IS_TEMPLATE: immutable(bool)
 _CONTRACT_URI: immutable(String[512])
 
 
@@ -95,10 +97,12 @@ def __init__(base_uri_: String[80], contract_uri_: String[512]):
     """
     @dev `payable` avoids extra `msg.value` checks in the creation bytecode.
     @notice `ownable` assigns `owner` to `msg.sender`; deployer is also initial minter.
-    @param base_uri_ Optional prefix for `tokenURI` (see `_token_uri`); max 80 chars.
+    @param base_uri_ Optional prefix, or `{id}` template, for `tokenURI` (see `_token_uri`);
+           max 80 chars.
     @param contract_uri_ Value returned by `contractURI`; max 512 chars.
     """
     _BASE_URI = base_uri_
+    _BASE_URI_IS_TEMPLATE = self._has_id_placeholder(base_uri_)
     _CONTRACT_URI = contract_uri_
 
     self._counter = empty(uint256)
@@ -201,7 +205,7 @@ def contractURI() -> String[512]:
 @view
 def tokenURI(id: uint256) -> String[512]:
     """
-    @dev Content-URI extension: URI for `id` (base + per-token segment; see `_token_uri`).
+    @dev Content-URI extension: URI for `id` (see `_token_uri` for how it is built).
     @notice Clients replace `{id}` in the returned string if present (EIP-6909). MAY revert or
             return data for nonexistent ids per extension semantics.
     @param id Token id.
@@ -311,10 +315,11 @@ def setOperator(operator: address, approved: bool) -> bool:
 @external
 def set_token_uri(id: uint256, token_uri: String[432]):
     """
-    @dev Sets per-token URI segment (concatenated with immutable `_BASE_URI` in `tokenURI`).
-    @notice Minters only; independent of mint timing.
+    @dev Sets the per-token URI and emits `URI` with the resulting `tokenURI`.
+    @notice Minters only; independent of mint timing. An empty string restores the default.
     @param id Token id.
-    @param token_uri Suffix segment (max 432 chars).
+    @param token_uri Suffix for `_BASE_URI`, or a full URI if `_BASE_URI` is empty or an `{id}`
+           template (max 432 chars).
     """
     assert self._is_minter[msg.sender], "erc6909: access is denied"
     self._set_token_uri(id, token_uri)
@@ -565,17 +570,36 @@ def _set_token_uri(id: uint256, token_uri: String[432]):
 @view
 def _token_uri(id: uint256) -> String[512]:
     """
-    @dev Builds full `tokenURI`: `token_uri` only, or `base || token_uri`, or `base || dec(id)` fallback.
-    @notice If `_BASE_URI` contains `{id}`, consider returning it verbatim per EIP client substitution.
+    @dev Builds the full `tokenURI`:
+         - no base: the per-token URI, which may be empty;
+         - base with `{id}`: the per-token URI if set, else the base unchanged, because clients
+           replace `{id}` themselves (EIP-6909);
+         - any other base: the base followed by the per-token URI if set, else by the decimal id.
     """
     token_uri: String[432] = self._token_uris[id]
 
-    base_uri_length: uint256 = len(_BASE_URI)
-    if base_uri_length == empty(uint256):
+    if len(_BASE_URI) == empty(uint256):
         return token_uri
-    elif len(token_uri) != empty(uint256):
-        return concat(_BASE_URI, token_uri)
-    elif base_uri_length != empty(uint256):
-        return concat(_BASE_URI, uint2str(id))
 
-    return ""
+    if _BASE_URI_IS_TEMPLATE:
+        if len(token_uri) != empty(uint256):
+            return token_uri
+        return _BASE_URI
+
+    if len(token_uri) != empty(uint256):
+        return concat(_BASE_URI, token_uri)
+    return concat(_BASE_URI, uint2str(id))
+
+
+@internal
+@pure
+def _has_id_placeholder(uri: String[80]) -> bool:
+    """
+    @dev Whether `uri` contains `{id}`. Only runs at deployment.
+    """
+    for i: uint256 in range(77):
+        if i + 4 > len(uri):
+            break
+        if slice(uri, i, 4) == "{id}":
+            return True
+    return False
